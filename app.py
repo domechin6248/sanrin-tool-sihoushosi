@@ -17,6 +17,8 @@ import pydeck as pdk
 import streamlit as st
 
 import hazard
+import numbering
+import offices
 import pricing
 import quote_doc
 
@@ -411,22 +413,20 @@ if os.path.isdir(hazard.parcel_data_dir()):
 else:
     st.warning("手元の地番データが見つかりません。位置は外部サービスで調べます。環境変数 SANRIN_PARCEL_DIR でデータの場所を指定できます。")
 
-st.subheader("依頼元")
 today = _today()
-left, right = st.columns(2)
-office_name = left.text_input("司法書士事務所名 *", placeholder="〇〇司法書士事務所")
-scrivener_name = right.text_input("担当司法書士", placeholder="山田 太郎")
-postal_col, address_col = st.columns([1, 3])
-office_postal = postal_col.text_input("郵便番号", placeholder="000-0000")
-office_address = address_col.text_input("事務所の住所", placeholder="鹿児島県〇〇市〇〇町1番2号")
-phone_col, fax_col, mail_col = st.columns(3)
-office_phone = phone_col.text_input("電話番号", placeholder="099-000-0000")
-office_fax = fax_col.text_input("FAX", placeholder="099-000-0001")
-office_email = mail_col.text_input("メールアドレス", placeholder="office@example.com")
-number_col, issued_col, valid_col = st.columns(3)
-quote_no = number_col.text_input("見積番号", placeholder="S-001")
+issued_col, valid_col = st.columns(2)
 issued_on = issued_col.date_input("見積日", value=today, format="YYYY/MM/DD")
 valid_until = valid_col.date_input("有効期限", value=today + dt.timedelta(days=30), format="YYYY/MM/DD")
+office_choice = st.selectbox(
+    "返送の宛名",
+    offices.addressee_choices(),
+    help="FAX番号で分かる一覧のうち、司法書士事務所だけ宛名に事務所名を入れます。それ以外は宛名なしです。",
+)
+office_name = offices.office_name_for(office_choice)
+if office_name:
+    st.caption(f"宛名は「{office_name}　御中」です。")
+else:
+    st.caption("司法書士事務所以外なので、宛名は入れません。")
 owner_name = st.text_input("対象土地の所有者（見積書に載せる場合）", placeholder="（任意）")
 
 st.subheader("対象の土地")
@@ -650,14 +650,10 @@ else:
             f"レッドは{pricing.AREA_UNIT_M2:,}㎡ごとに{pricing.yen(pricing.RED_PER_1000M2)}です。"
         )
 
-    missing = []
-    if not office_name.strip():
-        missing.append("司法書士事務所名")
     if not rows:
-        missing.append("対象の土地")
-    if missing:
-        st.info("未入力の項目があります：" + "、".join(missing) + "（空欄のまま見積書を作ることもできます）")
+        st.info("対象の土地を追加すると、見積書を作れます。")
     if st.button("見積書を作る", type="primary", disabled=not rows):
+        quote_no = numbering.next_quote_no()
         document_lands = _doc_lands(lands)
         payload = quote_doc.build_quote(
             {
@@ -665,12 +661,6 @@ else:
                 "issued_on": issued_on,
                 "valid_until": valid_until,
                 "office_name": office_name,
-                "scrivener_name": scrivener_name,
-                "office_postal": office_postal,
-                "office_address": office_address,
-                "office_phone": office_phone,
-                "office_fax": office_fax,
-                "office_email": office_email,
                 "owner_name": owner_name,
             },
             document_lands,
@@ -683,10 +673,16 @@ else:
         )
         st.session_state.quote_file = payload
         st.session_state.quote_filename = f"見積書_{stem}.docx" if stem else "見積書.docx"
+        st.session_state.quote_number = quote_no
 
     quote_file = st.session_state.get("quote_file")
     if quote_file and rows:
-        st.success("見積書を作成しました。金額や区域を変えたときは、もう一度「見積書を作る」を押してください。")
+        issued_number = st.session_state.get("quote_number") or ""
+        number_note = f"見積番号は{issued_number}です。" if issued_number else ""
+        st.success(
+            f"見積書を作成しました。{number_note}"
+            "金額や区域を変えたときは、もう一度「見積書を作る」を押してください。そのとき番号は次の番号になります。"
+        )
         st.download_button(
             "見積書をダウンロード（Word）",
             data=quote_file,

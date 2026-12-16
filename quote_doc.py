@@ -201,29 +201,9 @@ def build_quote(meta: dict, lands: list[dict], plan: dict) -> bytes:
     _paragraph(document, f"見積日　　{reiwa(issued)}", size=10, align="right", space_after=0)
     _paragraph(document, f"有効期限　{reiwa(valid)}", size=10, align="right", space_after=8)
 
-    office = (meta.get("office_name") or "").strip() or "（司法書士事務所名）"
-    person = (meta.get("scrivener_name") or "").strip()
-    _paragraph(document, f"{office}　御中", size=13, bold=True, space_after=0)
-    if person:
-        _paragraph(document, f"{person}　先生", size=12, space_after=0)
-    address_bits = " ".join(
-        part for part in ((meta.get("office_postal") or "").strip(), (meta.get("office_address") or "").strip()) if part
-    )
-    if address_bits:
-        _paragraph(document, address_bits, size=9, space_after=0)
-    contact = " / ".join(
-        part
-        for part in (
-            f"TEL {meta['office_phone'].strip()}" if (meta.get("office_phone") or "").strip() else "",
-            f"FAX {meta['office_fax'].strip()}" if (meta.get("office_fax") or "").strip() else "",
-            (meta.get("office_email") or "").strip(),
-        )
-        if part
-    )
-    if contact:
-        _paragraph(document, contact, size=9, space_after=6)
-    else:
-        _paragraph(document, "", space_after=4)
+    office = (meta.get("office_name") or "").strip()
+    if office:
+        _paragraph(document, f"{office}　御中", size=13, bold=True, space_after=8)
 
     issuer = _paragraph(document, "", align="right", space_after=0)
     _add_run(issuer, COMPANY_NAME, size=11, bold=True)

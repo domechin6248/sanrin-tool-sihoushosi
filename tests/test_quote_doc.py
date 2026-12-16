@@ -69,6 +69,26 @@ class QuoteDocTests(unittest.TestCase):
         self.assertIn("200,000円", text)
         self.assertIn("令和8年12月14日", text)
         self.assertIn("佐藤 花子", text)
+        self.assertIn("山田司法書士事務所　御中", text)
+        self.assertNotIn("山田 太郎", text)
+
+    def test_quote_without_office_has_no_addressee(self):
+        rows = [{"地番": "町 1", "固定資産税額": 1000, "ハザード判定": "通常", "面積_m2": 100}]
+        document = quote_doc.build_quote(
+            {
+                "quote_no": "S-002",
+                "issued_on": date(2026, 12, 14),
+                "valid_until": date(2027, 1, 13),
+                "office_name": "",
+                "owner_name": "",
+            },
+            [{"所在": "鹿児島県薩摩川内市平佐町", "地番": "1", "地目": "山林", "地積": 100, "税額": 1000, "区域": "通常"}],
+            pricing.plan_for(rows),
+        )
+        text = _text(document)
+        self.assertNotIn("御中", text)
+        self.assertNotIn("（司法書士事務所名）", text)
+        self.assertIn("見積番号　S-002", text)
 
     def test_tables_stay_within_a4(self):
         document = Document(io.BytesIO(_sample_quote()))

@@ -5,3 +5,4 @@ __pycache__/
 .env.*
 .DS_Store
 .venv/
+data/quote_seq.txt
