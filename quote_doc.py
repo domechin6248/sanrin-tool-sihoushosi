@@ -286,22 +286,21 @@ def build_quote(meta: dict, lands: list[dict], plan: dict) -> bytes:
 
     frame_tax = int(plan.get("frame_tax") or 0)
     frame_count = int(plan.get("frame_count") or 0)
-    overflow = int(plan.get("tax_overflow") or 0)
+    surcharge = int(plan.get("base_surcharge") or 0)
     frame_note = (
         f"基本枠　{frame_count}筆 / 最大{pricing.BASIC_PARCELS}筆　"
-        f"固定資産税の合計 {_money(frame_tax)}円 / 上限 {_money(pricing.BASIC_TAX_LIMIT)}円"
+        f"固定資産税の合計 {_money(frame_tax)}円"
     )
-    if overflow:
-        frame_note += f"（上限を超えた{_money(overflow)}円は追加料金）"
+    if surcharge:
+        frame_note += f"（基本料金を上回る{_money(surcharge)}円を加算）"
     _paragraph(document, frame_note, size=8, space_before=2, space_after=4)
 
     _paragraph(document, "備考", size=12, bold=True, space_before=4, space_after=2)
     notes = [
         "表示金額はすべて税込です。基本引き取り料金には、所有権移転登記の費用を含みます。",
-        f"通常は、最大{pricing.BASIC_PARCELS}筆かつ年間固定資産税額の合計が{_money(pricing.BASIC_TAX_LIMIT)}円以下のとき、"
-        f"基本引き取り料金{_money(pricing.BASIC_FEE)}円です。"
-        f"{pricing.BASIC_PARCELS}筆を超える筆は、その筆の年間固定資産税額の区分で加算します。"
-        f"{pricing.BASIC_PARCELS}筆以内で合計が{_money(pricing.BASIC_TAX_LIMIT)}円を超えるときは、超えた税額だけを同じ区分で加算します。",
+        f"1〜{pricing.BASIC_PARCELS}筆は、基本引き取り料金{_money(pricing.BASIC_FEE)}円を最低額とし、"
+        "筆数と年間固定資産税額に応じて算出します。税額が高い場合は、基本料金を上回ることがあります。"
+        f"{pricing.BASIC_PARCELS}筆を超える筆は、その筆の年間固定資産税額の区分で加算します。",
         f"土砂災害警戒区域（イエロー）は地積{_money(pricing.AREA_UNIT_M2)}㎡ごとに{_money(pricing.YELLOW_PER_1000M2)}円、"
         f"土砂災害特別警戒区域（レッド）は地積{_money(pricing.AREA_UNIT_M2)}㎡ごとに{_money(pricing.RED_PER_1000M2)}円を、通常料金に加算します。"
         "1,000㎡未満の端数は切り上げます。地積が未入力の区域は、1,000㎡分で仮計算しています。",

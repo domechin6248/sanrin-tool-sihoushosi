@@ -8,6 +8,55 @@ import hazard
 import pricing
 
 
+def _homepage_extra_fee(tax: int) -> int:
+    """ホームページの4筆目以降。0円は免税点未満。"""
+    if tax <= 0:
+        return 100_000
+    if tax <= 1_500:
+        return 50_000
+    steps = (tax - 1) // 1_500 + 1
+    return steps * 50_000
+
+
+def _homepage_base_cost(taxes: list[int]) -> int:
+    """ホームページ sanrin-hikitori.html の baseGroupCost と同じ。"""
+    exempt_count = sum(1 for tax in taxes if tax <= 0)
+    tax_sum = sum(tax for tax in taxes if tax > 0)
+    if exempt_count == 0:
+        return 300_000 + max(0, tax_sum - 10_000) * 30
+    frame = 300_000 - exempt_count * 100_000
+    scaled = tax_sum * 30
+    if scaled <= frame:
+        return 300_000
+    return 300_000 + (scaled - frame)
+
+
+def _homepage_normal_fee(taxes: list[int]) -> int:
+    """区域外の概算。ハザード加算は含まない。"""
+    if not taxes:
+        return 0
+    base_size = min(3, len(taxes))
+    best = None
+    indexes = list(range(len(taxes)))
+
+    def walk(start: int, chosen: list[int]):
+        nonlocal best
+        if len(chosen) == base_size:
+            inside = set(chosen)
+            total = _homepage_base_cost([taxes[i] for i in chosen])
+            total += sum(_homepage_extra_fee(taxes[i]) for i in indexes if i not in inside)
+            if best is None or total < best:
+                best = total
+            return
+        for index in range(start, len(taxes)):
+            chosen.append(index)
+            walk(index + 1, chosen)
+            chosen.pop()
+
+    walk(0, [])
+    return int(best)
+
+
 class PricingTests(unittest.TestCase):
     def test_zone_priority(self):
         self.assertEqual(pricing.zone_of("危険（土砂災害特別警戒区域：レッド／土石流）"), "レッド")
@@ -48,7 +97,7 @@ class PricingTests(unittest.TestCase):
         self.assertEqual(plan["risk_subtotal"], 400_000)
         self.assertEqual(plan["total"], 700_000)
 
-    def test_tax_over_the_basic_limit_charges_only_the_excess(self):
+    def test_tax_over_the_basic_limit_matches_the_homepage(self):
         plan = pricing.plan_for(
             [
                 {"地番": "1筆目", "固定資産税額": 3000, "ハザード判定": "通常", "面積_m2": 100},
@@ -58,12 +107,48 @@ class PricingTests(unittest.TestCase):
         )
         self.assertEqual(plan["frame_count"], 3)
         self.assertEqual(plan["frame_tax"], 10_500)
-        self.assertEqual(plan["tax_overflow"], 500)
-        self.assertEqual(plan["extra_subtotal"], 50_000)
+        self.assertEqual(plan["base_surcharge"], 15_000)
+        self.assertEqual(plan["extra_subtotal"], 0)
+        self.assertEqual(plan["risk_subtotal"], 0)
+        self.assertEqual(plan["total"], 315_000)
+        self.assertEqual(plan["total"], _homepage_normal_fee([3000, 5000, 2500]))
+
+    def test_hazard_is_added_on_top_of_the_homepage_fee(self):
+        rows = [
+            {"地番": "1筆目", "固定資産税額": 3000, "ハザード判定": "通常", "面積_m2": 100},
+            {"地番": "2筆目", "固定資産税額": 5000, "ハザード判定": "イエロー", "面積_m2": 1500},
+            {"地番": "3筆目", "固定資産税額": 2500, "ハザード判定": "通常", "面積_m2": 100},
+        ]
+        plan = pricing.plan_for(rows)
+        homepage = _homepage_normal_fee([3000, 5000, 2500])
+        self.assertEqual(homepage, 315_000)
+        self.assertEqual(plan["risk_subtotal"], 200_000)
+        self.assertEqual(plan["total"], homepage + 200_000)
+
+    def test_exempt_parcel_inside_the_basic_frame_matches_the_homepage(self):
+        taxes = [0, 8000, 8000]
+        plan = pricing.plan_for(
+            [
+                {"地番": "1筆目", "固定資産税額": 0, "ハザード判定": "通常", "面積_m2": 100},
+                {"地番": "2筆目", "固定資産税額": 8000, "ハザード判定": "通常", "面積_m2": 100},
+                {"地番": "3筆目", "固定資産税額": 8000, "ハザード判定": "通常", "面積_m2": 100},
+            ]
+        )
+        self.assertEqual(plan["total"], 580_000)
+        self.assertEqual(plan["total"], _homepage_normal_fee(taxes))
+
+    def test_fourth_exempt_parcel_can_stay_outside_the_frame(self):
+        taxes = [1000, 1000, 1000, 0]
+        plan = pricing.plan_for(
+            [
+                {"地番": "1筆目", "固定資産税額": 1000, "ハザード判定": "通常", "面積_m2": 100},
+                {"地番": "2筆目", "固定資産税額": 1000, "ハザード判定": "通常", "面積_m2": 100},
+                {"地番": "3筆目", "固定資産税額": 1000, "ハザード判定": "通常", "面積_m2": 100},
+                {"地番": "4筆目", "固定資産税額": 0, "ハザード判定": "通常", "面積_m2": 100},
+            ]
+        )
         self.assertEqual(plan["total"], 350_000)
-        self.assertEqual(len(plan["extra_lines"]), 1)
-        self.assertIn("500円", plan["extra_lines"][0]["地番"])
-        self.assertIn("1,500円以下", plan["extra_lines"][0]["計算"])
+        self.assertEqual(plan["total"], _homepage_normal_fee(taxes))
 
     def test_tax_within_the_basic_limit_has_no_extra(self):
         plan = pricing.plan_for(
@@ -74,9 +159,10 @@ class PricingTests(unittest.TestCase):
             ]
         )
         self.assertEqual(plan["frame_count"], 3)
-        self.assertEqual(plan["tax_overflow"], 0)
+        self.assertEqual(plan["base_surcharge"], 0)
         self.assertEqual(plan["extra_subtotal"], 0)
         self.assertEqual(plan["total"], 300_000)
+        self.assertEqual(plan["total"], _homepage_normal_fee([3000, 5000, 2000]))
 
     def test_fourth_parcel_is_extra(self):
         rows = [

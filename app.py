@@ -431,10 +431,12 @@ owner_name = st.text_input("対象土地の所有者（見積書に載せる場�
 
 st.subheader("対象の土地")
 st.caption(
-    f"通常は、最大{pricing.BASIC_PARCELS}筆かつ年間固定資産税の合計が{pricing.yen(pricing.BASIC_TAX_LIMIT)}以下で、"
-    f"基本料金{pricing.yen(pricing.BASIC_FEE)}（税込・登記費用込み）です。"
-    f"警戒区域（イエロー）は{pricing.AREA_UNIT_M2:,}㎡ごとに{pricing.yen(pricing.YELLOW_PER_1000M2)}、"
-    f"特別警戒区域（レッド）は{pricing.AREA_UNIT_M2:,}㎡ごとに{pricing.yen(pricing.RED_PER_1000M2)}を加算します。"
+    f"通常料金は、ホームページの料金シミュレーションと同じ計算です。"
+    f"1〜{pricing.BASIC_PARCELS}筆は基本料金{pricing.yen(pricing.BASIC_FEE)}（税込・登記費用込み）を最低額とし、"
+    "筆数と年間固定資産税額に応じて算出します。"
+    "ホームページの概算は区域外の想定なので、ハザード判定は含みません。"
+    f"この見積では、警戒区域（イエロー）は{pricing.AREA_UNIT_M2:,}㎡ごとに{pricing.yen(pricing.YELLOW_PER_1000M2)}、"
+    f"特別警戒区域（レッド）は{pricing.AREA_UNIT_M2:,}㎡ごとに{pricing.yen(pricing.RED_PER_1000M2)}を通常料金に加算します。"
     "筆の一部でも区域に入れば、その筆の全体が対象です。"
 )
 location, _town, known_towns = _address_picker()
@@ -628,10 +630,10 @@ else:
         )
         st.caption(
             f"{plan['frame_count']}筆 / 最大{pricing.BASIC_PARCELS}筆　"
-            f"固定資産税の合計 {pricing.yen(plan['frame_tax'])} / 上限 {pricing.yen(pricing.BASIC_TAX_LIMIT)}"
+            f"固定資産税の合計 {pricing.yen(plan['frame_tax'])}"
             + (
-                f"　上限を超えた{pricing.yen(plan['tax_overflow'])}は、4筆目以降と同じ区分で加算しています。"
-                if plan.get("tax_overflow")
+                f"　基本料金を上回る{pricing.yen(plan['base_surcharge'])}を加算しています。"
+                if plan.get("base_surcharge")
                 else ""
             )
         )
